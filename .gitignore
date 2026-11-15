@@ -17,3 +17,11 @@ apk-shell/node_modules/
 apk-shell/www/
 apk-shell/android/
 apk-shell/word-dictation.apk
+
+# auto-sync safety net: never let credentials reach this repo
+.env
+.env.*
+*.pw
+*.pem
+*.key
+credentials*
