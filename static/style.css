@@ -120,3 +120,17 @@ table.results th { color: var(--muted); font-size: 13px; }
 
 .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .spacer { flex: 1; }
+
+/* 听写顺序：随机 / 按单词表顺序 */
+.order-mode-title { font-size: 14px; font-weight: 700; color: var(--ink); margin-bottom: 8px; }
+.mode-chips { display: flex; gap: 10px; flex-wrap: wrap; }
+.mode-chip {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 11px 16px; border-radius: 12px;
+  background: #e3ebf6; color: var(--blue-dark);
+  font-size: 16px; font-weight: 600; cursor: pointer;
+  border: 2px solid transparent; user-select: none;
+}
+.mode-chip input { width: 18px; height: 18px; margin: 0; accent-color: var(--blue); }
+.mode-chip.on { background: #d6e4f8; border-color: var(--blue); }
+

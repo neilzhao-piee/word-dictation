@@ -374,8 +374,16 @@ async function renderEdit(id) {
         <textarea id="bulk" rows="3" style="flex:1" placeholder="也可以整批粘贴：每行一个单词，然后点「批量替换」"></textarea>
         <button class="btn ghost" id="bulkBtn">批量替换</button>
       </div>
+      <div class="order-mode" style="margin-top:14px">
+        <div class="order-mode-title">听写顺序</div>
+        <div class="mode-chips">
+          <label class="mode-chip"><input type="radio" name="orderMode" value="random"> 🎲 随机</label>
+          <label class="mode-chip"><input type="radio" name="orderMode" value="seq"> 📋 按顺序</label>
+        </div>
+        <p class="muted" id="orderModeHint" style="margin:8px 0 0"></p>
+      </div>
       <div style="margin-top:14px">
-        <button class="btn big" id="startBtn">🔊 开始听写（随机顺序）</button>
+        <button class="btn big" id="startBtn">🔊 开始听写</button>
       </div>
       <p class="muted">听写时孩子只听到单词、看不到单词，请让孩子准备纸笔，听到一个写一个。</p>
     </div>`;
@@ -401,6 +409,23 @@ async function renderEdit(id) {
   };
   redraw();
 
+  /* 听写顺序：默认随机（和以前一样），也可选按单词表顺序。 */
+  const modeInputs = [...document.querySelectorAll('input[name="orderMode"]')];
+  const modeHint = document.getElementById('orderModeHint');
+  const savedMode = localStorage.getItem(`mode-${id}`);
+  const initialMode = savedMode === 'seq' ? 'seq' : 'random';
+  modeInputs.forEach((i) => { i.checked = i.value === initialMode; });
+  const readMode = () => (modeInputs.find((i) => i.checked) || modeInputs[0]).value;
+  const syncModeUi = () => {
+    const mode = readMode();
+    modeInputs.forEach((i) => i.closest('.mode-chip').classList.toggle('on', i.checked));
+    modeHint.textContent = mode === 'seq'
+      ? '按单词表里从上到下的顺序读，适合和课本单元顺序对得上。'
+      : '每次都打乱顺序，防止孩子记住单词的位置。';
+  };
+  modeInputs.forEach((i) => { i.onchange = syncModeUi; });
+  syncModeUi();
+
   const add = () => {
     const inp = document.getElementById('addWord');
     const w = inp.value.trim().toLowerCase();
@@ -424,7 +449,9 @@ async function renderEdit(id) {
     if (!words.length) { alert('单词表是空的'); return; }
     try {
       await api(`/api/sessions/${id}`, { method: 'PUT', body: { words } });
-      const order = shuffle(words);
+      const mode = readMode();
+      const order = mode === 'seq' ? words.slice() : shuffle(words);
+      localStorage.setItem(`mode-${id}`, mode);
       sessionStorage.setItem(`order-${id}`, JSON.stringify(order));
       sessionStorage.setItem(`idx-${id}`, '-1');
       await api(`/api/sessions/${id}/start`, { method: 'POST', body: { order } });
@@ -441,9 +468,18 @@ async function renderRun(id) {
 
   let order;
   try { order = JSON.parse(sessionStorage.getItem(`order-${id}`) || 'null'); } catch { order = null; }
-  if (!order) { order = shuffle(s.words || []); sessionStorage.setItem(`order-${id}`, JSON.stringify(order)); }
+  if (!Array.isArray(order) || !order.length) {
+    // 页面/App 重载后 sessionStorage 可能被清空：优先用后端保存的顺序，
+    // 别把家长选好的「按顺序」又打乱一次。
+    order = Array.isArray(s.order) && s.order.length ? s.order : shuffle(s.words || []);
+    sessionStorage.setItem(`order-${id}`, JSON.stringify(order));
+  }
   let idx = Number(sessionStorage.getItem(`idx-${id}`) ?? -1);
   if (idx >= order.length) idx = order.length - 1;
+
+  const runMode = localStorage.getItem(`mode-${id}`);
+  const modeText = runMode === 'seq' ? '本次顺序：按单词表顺序。'
+    : runMode === 'random' ? '本次顺序：随机打乱。' : '';
 
   const persist = () => {
     sessionStorage.setItem(`order-${id}`, JSON.stringify(order));
@@ -471,7 +507,7 @@ async function renderRun(id) {
         <button class="btn big" id="nextBtn" style="grid-column:1/3">✅ 下一个</button>
         <button class="btn big" id="finishBtn" style="grid-column:1/3; display:none">📸 拍答卷上传</button>
       </div>
-      <p class="muted" style="margin-top:14px">家长注意：听的过程中不要回头重读整张表；每个词只按设置读 1–3 遍。点「下一个」之前先等孩子写好。</p>
+      <p class="muted" style="margin-top:14px">${modeText ? esc(modeText) + ' ' : ''}家长注意：听的过程中不要回头重读整张表；每个词只按设置读 1–3 遍。点「下一个」之前先等孩子写好。</p>
       <div class="row">
         <a class="btn ghost" href="#/">中途退出</a>
         <button class="btn danger" id="abortBtn">放弃这次听写</button>
@@ -504,6 +540,7 @@ async function renderRun(id) {
   document.getElementById('abortBtn').onclick = async () => {
     if (!confirm('放弃并删除这次听写？')) return;
     sessionStorage.removeItem(`order-${id}`); sessionStorage.removeItem(`idx-${id}`);
+    localStorage.removeItem(`mode-${id}`);
     try { await api(`/api/sessions/${id}`, { method: 'DELETE' }); location.hash = '#/'; }
     catch (e) { fail(e); }
   };
@@ -533,6 +570,7 @@ async function renderFinish(id) {
     try {
       await withPhoto(`/api/sessions/${id}/complete`, await compressImage(f));
       sessionStorage.removeItem(`order-${id}`); sessionStorage.removeItem(`idx-${id}`);
+      localStorage.removeItem(`mode-${id}`);
       location.hash = `#/result/${id}`;
     } catch (e) { busy.style.display = 'none'; fail(e); }
   };
