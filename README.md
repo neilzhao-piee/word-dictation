@@ -63,4 +63,5 @@ venv/bin/uvicorn app:app --host 0.0.0.0 --port 8090
 
 ## License
 
-MIT
+Apache License 2.0
+
